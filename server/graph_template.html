@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>기록 지도</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* 밝은 바탕의 입체 네트워크: 가는 선이 촘촘히 얽히고, 대분류마다 한 색 계열(파랑, 분홍, 살구)의 구슬이 뭉친다.
+   늘 조금씩 움직인다: 천천히 돌고, 구슬이 떠다니고, 참조 선을 따라 빛점이 흐른다. 틀: 왼쪽 분류 228 + 위쪽 찾기 48, 그 안에 흰 종이. 종이 위에 지도(1fr)와 읽는 칸(400). */
+:root {
+  --ground: #f7f5f4; --surface: #ffffff; --raised: #f4f2f1; --active: #ebe8e6;
+  --border: #e8e5e3; --rule: #f0edeb; --control: #cfcbc8;
+  --text: #17161a; --muted: #5f5c60; --accent: #1f3b73;
+  --space: #f3f1f0;
+  --radius-card: 8px; --radius-control: 6px; --radius-sheet: 16px; --gap: 24px; --pad: 24px;
+  --font: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--ground); color: var(--text); font: 14px/20px var(--font); display: grid; grid-template-columns: 228px minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* 틀: 왼쪽 분류 */
+.side { grid-row: 1 / 3; display: flex; flex-direction: column; min-height: 0; padding: 12px 12px 16px; }
+.brand { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; font-weight: 600; }
+.brand svg { flex: none; }
+.scope { margin: 12px 0 4px; padding: 6px 8px; border-radius: var(--radius-control); display: flex; align-items: baseline; gap: 8px; }
+.scope { padding: 0 0 0 0; }
+.scope select { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font-weight: 500; }
+.check { display: inline-flex; align-items: center; gap: 6px; height: 32px; color: var(--muted); white-space: nowrap; flex: none; }
+.tag { flex: none; margin-left: 6px; padding: 0 5px; border: 1px solid var(--control); border-radius: 4px; color: var(--muted); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.side h2 { font-size: 12px; font-weight: 400; color: var(--muted); margin: 22px 8px 8px; }
+.tree { list-style: none; margin: 0; padding: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--control) transparent; min-height: 0; }
+.tree ul { list-style: none; margin: 0 0 4px; padding: 0; }
+.tree summary, .tree button { width: 100%; display: flex; align-items: baseline; gap: 8px; height: 32px; padding: 6px 8px; border: 0; background: none; border-radius: var(--radius-control); text-align: left; list-style: none; cursor: pointer; }
+.tree summary::-webkit-details-marker { display: none; }
+.tree summary::before { content: ""; flex: none; width: 5px; height: 5px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-3px) rotate(-45deg); transition: transform .15s ease-out; }
+.tree details[open] > summary::before { transform: translateY(-4px) rotate(45deg); }
+.tree summary { font-weight: 500; }
+.tree ul button { padding-left: 21px; }
+.tree summary:hover, .tree button:hover { background: var(--raised); }
+.tree button[aria-pressed="true"] { background: var(--active); }
+.tree .n { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tree .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.root { margin-top: auto; padding: 12px 8px 0; color: var(--muted); font: 12px/18px var(--mono); overflow-wrap: anywhere; }
+
+/* 틀: 위쪽 찾기 */
+.top { display: flex; align-items: center; gap: 16px; padding-right: 24px; min-width: 0; }
+.menu { display: none; }
+.search { flex: 1; display: flex; justify-content: center; min-width: 0; }
+.search label { position: relative; width: min(548px, 100%); }
+.search input { width: 100%; height: 32px; padding: 0 36px 0 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
+.search input::placeholder { color: var(--muted); }
+.search kbd { position: absolute; right: 8px; top: 6px; height: 20px; min-width: 20px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); font: 12px/18px var(--mono); text-align: center; }
+.fresh { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.fresh i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
+
+/* 종이 */
+.sheet { margin: 0 8px 8px 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sheet); padding: var(--pad); display: flex; flex-direction: column; gap: 20px; min-width: 0; min-height: 0; }
+.titlerow { display: flex; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+.titlerow h1 { font-size: 22px; line-height: 28px; font-weight: 600; margin: 0 0 4px; }
+.titlerow p { margin: 0; color: var(--muted); max-width: 70ch; }
+.titlerow p b { color: var(--text); font-weight: 500; }
+.seg { margin-left: auto; display: inline-flex; padding: 2px; background: var(--raised); border-radius: 8px; flex: none; }
+.seg button { height: 28px; padding: 0 12px; border: 1px solid transparent; background: none; border-radius: 6px; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 500; border-color: var(--border); }
+.work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--gap) var(--read, 400px); }
+.split { position: relative; cursor: col-resize; touch-action: none; outline: none; }
+.split::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--control); opacity: 0; transition: opacity .15s; }
+.split:hover::after, .split:focus-visible::after, .split.drag::after { opacity: 1; }
+
+/* 지도 */
+.map { position: relative; border: 1px solid var(--border); border-radius: var(--radius-card); min-height: 360px; overflow: hidden; background: var(--space); }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+canvas.drag { cursor: grabbing; }
+.status { position: absolute; left: 12px; max-width: calc(100% - 190px); bottom: 12px; height: 28px; background: rgba(255, 255, 255, .82); border-radius: var(--radius-control); display: flex; align-items: center; gap: 16px; padding: 0 10px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.status b { color: var(--text); font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.status span { flex: none; }
+.status i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.tree .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; transform: translateY(-1px); }
+.zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+.zoom button, .btn { height: 28px; padding: 0 10px; border: 1px solid var(--control); background: var(--surface); border-radius: var(--radius-control); }
+.zoom button:hover, .btn:hover { border-color: var(--text); }
+.zoom button { background: rgba(255, 255, 255, .85); }
+
+/* 읽는 칸 */
+.read { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.readhead { border-bottom: 1px solid var(--rule); }
+.trail { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.trail button { flex: none; max-width: 150px; height: 26px; padding: 0 8px; border: 0; background: var(--raised); border-radius: var(--radius-control); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.trail button[aria-current="true"] { background: var(--active); font-weight: 500; }
+.trail .sep { flex: none; width: 5px; height: 5px; border-right: 1.5px solid var(--control); border-bottom: 1.5px solid var(--control); transform: rotate(-45deg); }
+.body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--control) transparent; padding: 20px; display: flex; flex-direction: column; gap: 24px; }
+.body h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0 0 10px; text-wrap: balance; overflow-wrap: anywhere; word-break: keep-all; }
+.body h3 { font-size: 12px; font-weight: 400; color: var(--muted); margin: 0 0 6px; display: flex; }
+.body h3 span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.pill { flex: none; white-space: nowrap; height: 22px; padding: 0 8px; border-radius: 4px; background: var(--active); font-size: 12px; line-height: 22px; }
+.pathrow { display: flex; gap: 8px; align-items: flex-start; }
+.path { flex: 1; min-width: 0; margin: 0; font: 12px/18px var(--mono); color: var(--muted); overflow-wrap: anywhere; user-select: all; }
+.doc { margin: 0; padding: 14px 16px; background: var(--raised); border-radius: var(--radius-card); font-size: 14px; line-height: 22px; max-height: 60vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--control) transparent; overflow-wrap: anywhere; word-break: keep-all; }   /* 한글은 낱말 단위로 줄을 바꾼다 */
+/* 읽는 칸의 md 본문 */
+.doc > :first-child { margin-top: 0; }
+.doc > :last-child { margin-bottom: 0; }
+.doc h1, .doc h2, .doc h3, .doc h4, .doc h5, .doc h6 { display: block; color: var(--text); font-weight: 600; line-height: 22px; margin: 20px 0 6px; text-wrap: balance; }
+.doc h1 { font-size: 17px; line-height: 24px; } .doc h2 { font-size: 15px; } .doc h3, .doc h4, .doc h5, .doc h6 { font-size: 14px; }
+.doc ul, .doc ol { margin: 0 0 8px; padding-left: 20px; }
+.doc li { margin: 2px 0; }
+.doc li > p { margin: 0; }
+.doc li.task { list-style: none; margin-left: -20px; }
+.doc li.task input { margin: 0 6px 0 0; vertical-align: -1px; }
+.doc code { font: 12.5px/18px var(--mono); background: var(--active); padding: 1px 4px; border-radius: 4px; }
+.doc pre { margin: 0 0 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; overflow-wrap: normal; }
+.doc pre code { background: none; padding: 0; }
+.doc pre.front { color: var(--muted); font: 12px/18px var(--mono); white-space: pre-wrap; }
+.doc .tablewrap { overflow-x: auto; margin: 0 0 10px; }
+.doc table { border-collapse: collapse; font-size: 13px; line-height: 19px; font-variant-numeric: tabular-nums; width: max-content; max-width: 760px; }   /* 칸을 누르지 않고, 넓으면 표만 옆으로 민다 */
+.doc th, .doc td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: normal; word-break: keep-all; max-width: 300px; }
+.doc th { font-weight: 500; color: var(--muted); white-space: nowrap; }
+.doc blockquote { margin: 0 0 8px; padding-left: 12px; border-left: 1px solid var(--control); color: var(--muted); }
+.doc a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.doc hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
+.doc img { display: none; }
+.note { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.doc p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.doc p:last-child { margin: 0; }
+.doc .h { font-weight: 600; }
+.doc .li { padding-left: 14px; text-indent: -10px; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li + li { border-top: 1px solid var(--rule); }
+.rows button { width: 100%; display: flex; align-items: baseline; gap: 12px; min-height: 40px; padding: 9px 0; border: 0; background: none; text-align: left; }
+.rows button:hover .name { color: var(--accent); }
+.rows .name { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rows .meta { margin-left: auto; flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.rows .bar { display: block; height: 2px; margin-top: 5px; background: var(--control); }
+.rows li:first-child .bar { background: var(--text); }
+.rows .wrap { min-width: 0; flex: 1; }
+.empty { margin: 0; padding: 10px 12px; border: 1px dashed var(--control); border-radius: var(--radius-card); color: var(--muted); font-size: 13px; }
+
+@media (max-width: 1100px) {
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px auto; height: auto; }
+  .side { position: fixed; inset: 0; z-index: 5; background: var(--ground); display: none; padding-top: max(12px, env(safe-area-inset-top, 0px)); }
+  body.nav .side { display: flex; }
+  .top { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); gap: 10px; }
+  .menu { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border: 1px solid var(--control); background: var(--surface); border-radius: var(--radius-control); flex: none; }
+  .side .close { display: inline-flex; }
+  .sheet { margin: 0; border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; padding: 20px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+  .work { grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+  .split { display: none; }
+  .map { height: 58vh; }
+  .read { min-height: 320px; }
+  .body { overflow: visible; }
+  .fresh { display: none; }
+}
+@media (max-width: 640px) {
+  .seg { margin-left: 0; }
+  .status span:nth-child(n+4) { display: none; }
+  .search kbd { display: none; }
+  .tree summary, .tree button { height: 44px; }
+}
+.close { display: none; margin-left: auto; height: 32px; padding: 0 10px; border: 1px solid var(--control); background: var(--surface); border-radius: var(--radius-control); font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .tree summary::before { transition: none; } }
+</style>
+</head>
+<body>
+<aside class="side" id="side" aria-label="분류">
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 6 L11 16 L17 6" fill="none" stroke="var(--accent)" stroke-width="1.8"/><circle cx="5" cy="6" r="3" fill="var(--accent)"/><circle cx="17" cy="6" r="3" fill="var(--accent)"/><circle cx="11" cy="16" r="3" fill="var(--accent)"/></svg>
+    work-memory
+    <button type="button" class="close" id="navclose">닫기</button>
+  </div>
+  <div class="scope"><select id="proj" aria-label="프로젝트"></select></div>
+  <h2>분류</h2>
+  <ul class="tree" id="tree"></ul>
+  <p class="root" id="root"></p>
+</aside>
+<header class="top">
+  <button type="button" class="menu" id="navopen">분류</button>
+  <div class="search"><label><input id="q" type="search" placeholder="제목, 경로, 본문에서 찾기" autocomplete="off" aria-label="기록 찾기"><kbd>/</kbd></label></div>
+  <span class="fresh" id="fresh"></span>
+</header>
+<main class="sheet">
+  <div class="titlerow">
+    <div><h1>기록 지도</h1></div>
+    <label class="check" for="ses" style="margin-left:auto"><input id="ses" type="checkbox" checked> 세션도 보기</label>
+    <div class="seg" role="group" aria-label="지도 보기 방식" style="margin-left:0">
+      <button type="button" data-dim="1" aria-pressed="true">3D</button>
+      <button type="button" data-dim="0" aria-pressed="false">2D</button>
+    </div>
+    <div class="seg" role="group" aria-label="지도에 그릴 선" style="margin-left:0">
+      <button type="button" data-sim="0" aria-pressed="true">기본</button>
+      <button type="button" data-sim="3" aria-pressed="false">선 더 촘촘히</button>
+    </div>
+  </div>
+  <div class="work">
+    <section class="map" aria-label="문서 지도">
+      <canvas id="c" aria-label="문서 관계 지도. 끌거나 화살표 키로 돌려 봅니다. 같은 문서를 오른쪽 목록과 왼쪽 분류에서도 고를 수 있습니다."></canvas>
+      <div class="status" id="status" aria-live="polite"></div>
+      <div class="zoom"><button type="button" id="zin" aria-label="확대">+</button><button type="button" id="zout" aria-label="축소">−</button><button type="button" id="fit">전체 보기</button></div>
+    </section>
+    <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="지도와 본문 사이 폭 조절 (끌기, 좌우 방향키, 더블클릭으로 처음 폭)" tabindex="0"></div>
+    <section class="read" id="read" aria-label="문서 읽기">
+      <div class="readhead"><div class="trail" id="trail"></div></div>
+      <div class="body" id="body"></div>
+    </section>
+  </div>
+</main>
+<script>
+let DATA = /*__DATA__*/null;   // 스냅샷 파일에는 데이터가 들어 있고, 보기 서버에서는 비어 있어 data.json을 받는다
+const live = !DATA;
+let FULL = null, proj = null, showSes = true;   // FULL: 받은 전체. 화면에는 고른 프로젝트(와 세션 표시 여부)에 맞는 부분만 올린다.
+function view() {
+  const map = [], nodes = [];
+  FULL.nodes.forEach((n, i) => {
+    if ((proj === "*" || n.proj === proj) && (showSes || !n.ses)) {
+      const o = n.cOrig || (n.cOrig = n.c);   // 전체 보기: 프로젝트가 맨 위 분류, 원래 대·소분류는 그 아래 한 줄로 합친다
+      n.c = proj === "*" ? [n.proj || "(프로젝트 밖)", o[1] ? o[0] + " · " + o[1] : o[0]] : o;
+      map[i] = nodes.length; nodes.push(n);
+    }
+  });
+  const both = (e) => map[e[0]] != null && map[e[1]] != null;
+  return { ...FULL, nodes, ref: FULL.ref.filter(both).map(([a, b]) => [map[a], map[b]]), sim: FULL.sim.filter(both).map(([a, b, r]) => [map[a], map[b], r]) };
+}
+function accept(data) {   // 받은 전체 데이터를 정리하고, 볼 프로젝트를 정한다(지난번에 본 것, 없으면 문서가 가장 많은 것)
+  FULL = data; const count = {};
+  FULL.nodes.forEach((n) => { n.ses = n.p.includes("/sessions/"); count[n.proj] = (count[n.proj] || 0) + 1; });
+  projects = Object.keys(count).sort((a, b) => count[b] - count[a]);
+  let saved = ""; try { saved = localStorage.getItem("wm.proj") || ""; } catch (e) { /* 저장소를 못 쓰면 기본값 */ }
+  let asked = ""; try { asked = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* 주소가 이상하면 무시 */ }
+  if (proj == null && asked && asked in count) saved = asked;   // 주소 뒤의 #프로젝트 가 지난번에 본 것보다 먼저다
+  if (proj == null || (proj !== "*" && !(proj in count))) proj = saved && (saved === "*" || saved in count) ? saved : projects[0] != null ? projects[0] : "*";
+  $("proj").innerHTML = projects.map((p) => `<option value="${esc(p)}"${p === proj ? " selected" : ""}>${esc(p || "(프로젝트 밖)")} · ${count[p]}</option>`).join("")
+    + (projects.length > 1 ? `<option value="*"${proj === "*" ? " selected" : ""}>전체 · ${FULL.nodes.length}</option>` : "");
+}
+function reload(heat = 1, fade = false, fresh = false) {   // fresh: 프로젝트를 바꿀 때. 옛 자리를 버리고 처음부터 배치한다 (분류가 다르면 옛 자리가 오히려 뒤섞인 채 굳는다)   // 프로젝트나 세션 표시를 바꿨을 때: 보던 자리는 지키고 다시 배치한다. heat: 다시 달구는 세기 (세션 토글은 약하게: 세게 달구면 중심으로 끌려 그룹 간격이 매번 줄어든다)
+  const old = {}; if (!fresh) FULL.nodes.forEach((n) => { if (n.px != null) old[n.p] = [n.px, n.py, n.pz]; });
+  selected = -1; hover = -1; trail = []; focusLab = ""; openMajors = null;
+  const prev = N, prevRef = DATA.ref, shown = new Set(N.map((n) => n.p)); init(view(), old, shown);
+  if (fade && !still) {   // 없어진 구슬은 바로 지우지 않고 0.9초 동안 줄인다
+    const now = new Set(N.map((n) => n.p)); ghosts = prev.filter((n) => !now.has(n.p)); ghosts.forEach((n) => { n.dying = T; });
+    ghostEdges = prevRef.map(([a, b]) => [prev[a], prev[b]]).filter(([a, b]) => !now.has(a.p) || !now.has(b.p));
+  } else { ghosts = []; ghostEdges = []; } renderSide(); renderRead(); showTip(-1); alpha = heat; moved = false;
+  if (fresh) { alpha = 1; for (let i = 0; i < 260; i++) tick(); fit(); }   // 처음 열 때처럼 미리 돌려 풀린 배치로 시작한다
+  relayout2D(fresh); if (still) run();
+}
+let ghosts = [], ghostEdges = [];   // 막 사라지는 구슬과 그 선: 서서히 줄어들며 사라진다
+let N = [], refAdj = [], simAdj = [], labCounts = {}, labs = [], majorsByCount = [], hubs = [], projects = [], springs = [], flow = [], thin = [];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const hash = (s) => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+// 색: 큰 묶음(프로젝트 하나를 볼 때는 대분류, 전체를 볼 때는 프로젝트)마다 이름에서 정한 색조 한 계열, 소분류는 그 계열 안의 농도
+const GRAY = ["#6e6a70", "#8d898f"];
+// 큰 묶음마다 이름에서 정한 색조(검정·흰색·회색은 빼고)를 쓴다. 이름이 같으면 늘 같은 색이고, 비슷한 색조가 겹치면 비켜 준다.
+const hex = (h, sat, lig) => { const a = sat * Math.min(lig, 1 - lig), f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (lig - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return "#" + [f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, "0")).join(""); };
+let projFam = {};
+function makeProjFam(names) {
+  const used = [];
+  projFam = {};
+  [...names].sort().forEach((name) => {
+    let h = hash(name) % 360; for (let i = 0; i < 12 && used.some((u) => Math.min(Math.abs(u - h), 360 - Math.abs(u - h)) < 28); i++) h = (h + 29) % 360;
+    used.push(h); projFam[name] = [[0.62, 0.30], [0.6, 0.4], [0.62, 0.5], [0.55, 0.6], [0.66, 0.35]].map(([sat, lig]) => hex(h, sat, lig));
+  });
+}
+const famOf = (major) => projFam[major] || GRAY;
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const mix = (c, to, k) => c.map((v, i) => Math.round(v + (to[i] - v) * k));
+let seed = 0;   // 늘 같은 움직임이 나오도록 고정한 난수
+const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+
+// ---- 데이터를 받아 화면 상태를 만든다. old에 있는 문서는 보던 자리를 지킨다. 같은 숫자를 두 군데서 따로 적지 않는다. ----
+function init(data, old, shown) {   // shown: 지금까지 보이던 문서 경로들. 거기 없던 구슬은 보글보글 키운다 (첫 화면은 그대로)
+  DATA = data; N = data.nodes;
+  refAdj = N.map(() => []); simAdj = N.map(() => []);
+  data.ref.forEach(([a, b]) => { refAdj[a].push(b); refAdj[b].push(a); });
+  data.sim.forEach(([a, b, r]) => { simAdj[a].push([b, r]); simAdj[b].push([a, r]); });
+  labCounts = {}; const majorCounts = {};
+  N.forEach((n, i) => {
+    n.lab = n.c[1] ? n.c[0] + " › " + n.c[1] : n.c[0]; labCounts[n.lab] = (labCounts[n.lab] || 0) + 1; majorCounts[n.c[0]] = (majorCounts[n.c[0]] || 0) + 1;
+    n.deg = refAdj[i].length;
+    const a = (hash(n.c[0]) % 360) * Math.PI / 180, b = (hash(n.lab) % 360) * Math.PI / 180, was = old[n.p];
+    const h = hash(n.p);   // 문서마다 다른 시작 자리: 같은 자리에서 시작하면 서로를 멀리 튕겨 낸다
+    n.x0 = Math.cos(a) * 420 + Math.cos(b) * 150 + (h % 61) - 30; n.y0 = Math.sin(a) * 420 + Math.sin(b) * 150 + ((h >> 7) % 61) - 30;   // 처음 배치할 자리
+    n.px = was ? was[0] : n.x0; n.py = was ? was[1] : n.y0;
+    n.z0 = ((hash(n.lab + "z") % 600) - 300) + ((h >> 14) % 81) - 40;   // 3D로 돌아올 때의 깊이
+    n.pz = !dimTo ? 0 : was ? was[2] : n.z0;   // 2D에서는 처음부터 깊이가 없다
+    n.vx = n.vy = n.vz = 0; n.tx = null; n.dying = null;
+    n.born = shown && !shown.has(n.p) && !still ? T + (h % 900) / 1000 : -99;   // 새 구슬은 0~0.9초 사이에 하나씩 시작한다
+  });
+  labs = Object.keys(labCounts).sort((a, b) => labCounts[b] - labCounts[a]);
+  const whole = {}, split = new Set();   // 색 계열은 세션을 켜고 꺼도 바뀌지 않게, 고른 프로젝트 전체의 문서 수로 정한다
+  (FULL ? FULL.nodes.filter((n) => proj === "*" || n.proj === proj) : N).forEach((n) => { whole[n.c[0]] = (whole[n.c[0]] || 0) + 1; if (n.c[1]) split.add(n.c[0]); });
+  majorsByCount = Object.keys(whole).filter((m) => split.has(m)).sort((a, b) => whole[b] - whole[a]);
+  makeProjFam(new Set((FULL ? FULL.nodes.filter((n) => proj === "*" || n.proj === proj) : N).map((n) => (proj === "*" ? n.proj || "(프로젝트 밖)" : (n.cOrig || n.c)[0]))));   // 세션을 숨겨도 색이 바뀌지 않게 전체 문서에서 구한다
+  const minorIdx = {}; seed = 20261203;
+  N.forEach((n) => {
+    const fam = famOf(n.c[0]), key = n.c[0]; (minorIdx[key] || (minorIdx[key] = [])).includes(n.lab) || minorIdx[key].push(n.lab);
+    n.rgb = rgb(fam[minorIdx[key].indexOf(n.lab) % fam.length]);
+    n.hi = "rgb(" + mix(n.rgb, [255, 255, 255], 0.62) + ")"; n.mid = "rgb(" + n.rgb + ")"; n.lo = "rgb(" + mix(n.rgb, [20, 16, 30], 0.35) + ")";
+    n.size = 2.4 + Math.min(7, Math.sqrt(n.deg) * 2.2) + Math.min(3.2, Math.sqrt(n.n) / 60);   // 참조가 많고 긴 문서일수록 큰 구슬
+    n.ph = [rnd() * 6.283, rnd() * 6.283, rnd() * 6.283]; n.w = 0.25 + rnd() * 0.35;          // 구슬마다 떠다니는 박자
+  });
+  hubs = N.map((n, i) => i).filter((i) => N[i].deg > 0 && !N[i].ses).sort((a, b) => N[b].deg - N[a].deg);   // 세션은 여러 기록을 한꺼번에 고쳐서 늘 위에 오므로 뺀다
+  // 배치에 쓰는 힘: 비슷한 문서끼리는 선이 흐려도 가까이 모이게 한다
+  springs = data.ref.map(([a, b]) => (N[a].ses || N[b].ses ? [a, b, 95, 0.01] : [a, b, 46, 0.09])).concat(   // 세션의 선은 약하게: 세션 하나가 기록 여러 개를 한 점으로 끌어모으지 않게
+data.sim.filter((e) => e[2] <= 2).map(([a, b]) => [a, b, 74, 0.03]));
+  flow = data.ref.map(() => [rnd(), 0.10 + rnd() * 0.14]);   // 참조 선마다 빛점의 출발 시점과 속도
+  thin = data.sim.filter((e) => e[2] <= 3);                  // 촘촘한 가는 선: 내용이 비슷한 문서
+  console.assert(labs.reduce((s, l) => s + labCounts[l], 0) === N.length, "분류별 개수의 합이 문서 수와 다르다");
+  console.assert(N.reduce((s, n) => s + n.deg, 0) === data.ref.length * 2, "참조 수가 맞지 않는다");
+  $("fresh").innerHTML = `<i></i>${esc(data.made)} 기준${live ? " · 자동 갱신" : " · 스냅샷"}`;
+}
+
+// ---- 상태 ----
+let simK = 0, query = "", selected = -1, hover = -1, focusLab = "", trail = [], openMajors = null;
+const inFocus = (n) => !focusLab || n.lab === focusLab || n.c[0] === focusLab;
+const matches = (n) => inFocus(n) && (!query || (n.t + " " + n.p + " " + n.lab + " " + n.x).toLowerCase().includes(query));
+
+// ---- 배치 (3차원) ----
+let alpha = 1, moved = false;
+function centroids() { return centroidsBy((n) => n.lab); }
+function centroidsBy(key) {
+  const c = {};
+  for (const n of N) { const e = c[key(n)] || (c[key(n)] = { x: 0, y: 0, z: 0, k: 0 }); e.x += n.px; e.y += n.py; e.z += n.pz; e.k++; }
+  for (const k in c) { c[k].x /= c[k].k; c[k].y /= c[k].k; c[k].z /= c[k].k; }
+  return c;
+}
+function tick() {
+  for (let i = 0; i < N.length; i++) {
+    const a = N[i];
+    for (let j = i + 1; j < N.length; j++) {
+      const b = N[j]; let dx = a.px - b.px, dy = a.py - b.py, dz = a.pz - b.pz; const d2 = dx * dx + dy * dy + dz * dz + 0.01;
+      if (d2 > 90000) continue;
+      const f = Math.min(2600 / d2, 400 / Math.sqrt(d2)) * alpha; dx *= f; dy *= f; dz *= f;   // 한 번에 미는 거리에 상한(400)을 둔다: 거의 겹친 두 점만 걸리고, 평소 간격은 그대로다 a.vx += dx; a.vy += dy; a.vz += dz; b.vx -= dx; b.vy -= dy; b.vz -= dz;
+    }
+    a.vx -= a.px * 0.004 * alpha; a.vy -= a.py * 0.004 * alpha; a.vz -= a.pz * 0.006 * alpha;
+  }
+  for (const [ia, ib, want, k] of springs) {
+    const a = N[ia], b = N[ib], dx = b.px - a.px, dy = b.py - a.py, dz = b.pz - a.pz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, f = (d - want) / d * k * alpha;
+    a.vx += dx * f; a.vy += dy * f; a.vz += dz * f; b.vx -= dx * f; b.vy -= dy * f; b.vz -= dz * f;
+  }
+  const cen = centroids(), big = proj === "*" ? centroidsBy((n) => n.c[0]) : null;   // 전체 보기: 프로젝트 단위로도 모은다
+  for (const n of N) {
+    if (big) { const g = big[n.c[0]]; n.vx += (g.x - n.px) * 0.03 * alpha; n.vy += (g.y - n.py) * 0.03 * alpha; n.vz += (g.z - n.pz) * 0.03 * alpha; }
+    const c = cen[n.lab]; n.vx += (c.x - n.px) * 0.05 * alpha; n.vy += (c.y - n.py) * 0.05 * alpha; n.vz += (c.z - n.pz) * 0.05 * alpha;
+    n.vx *= 0.82; n.vy *= 0.82; n.vz *= 0.82; n.px += n.vx; n.py += n.vy; n.pz += n.vz;
+    if (!dimTo) { n.vz = 0; n.pz *= 0.8; }   // 2D: 구슬 자리를 평면(깊이 0)으로 눌러 편다
+  }
+  alpha *= 0.985;
+}
+
+// ---- 그리기 ----
+const cv = $("c"), ctx = cv.getContext("2d");
+let W = 0, H = 0, scale = 1, css = {}, T = 0;   // T: 흐른 시간(초). 움직임을 줄인 설정에서는 0에 머문다.
+function readTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  ["surface", "text", "muted", "border", "accent", "space"].forEach((k) => { css[k] = cs.getPropertyValue("--" + k).trim(); });
+  css.font = getComputedStyle(document.body).fontFamily;
+}
+function resize() {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw();
+}
+let rotY = 0.5, rotX = -0.28, mid = { x: 0, y: 0, z: 0 }, dim = 1, dimTo = 1, panX = 0, panY = 0;   // pan: 2D에서 끌어 옮긴 거리(화면 픽셀)
+// 2D는 평면이다: 입체 구슬과 떠다님, 회전이 없고 끌면 화면이 옮겨진다.   // dim: 1이면 3D, 0이면 2D. 바뀔 때 서서히 섞는다
+const CAM = 1500;   // 카메라까지의 거리. 작을수록 원근이 세다.
+function project(p) {   // 세계 좌표 -> 화면 좌표와 깊이 배율
+  const cy = Math.cos(rotY), sy = Math.sin(rotY), cx = Math.cos(rotX), sx = Math.sin(rotX);
+  const px = p.px - mid.x, py = p.py - mid.y, pz = p.pz - mid.z;   // 문서들의 중심을 화면 가운데에 둔다
+  const x1 = px * cy + pz * sy, z1 = -px * sy + pz * cy, y1 = py * cx - z1 * sx, z2 = py * sx + z1 * cx, f = 1 + (CAM / Math.max(300, CAM - z2) - 1) * dim;   // 카메라 뒤로 넘어간 점이 뒤집혀 그려지지 않게
+  return { X: W / 2 + panX + x1 * scale * f, Y: H / 2 + panY + y1 * scale * f, F: f, Z: z2 };
+}
+function fitScale(ease = 1) {   // ease<1이면 목표를 향해 조금씩 다가간다: 문서 수가 바뀌어도 화면이 한 프레임에 튀지 않는다
+  if (!W || !N.length) return;
+  const m = { x: 0, y: 0, z: 0 };
+  for (const n of N) { m.x += n.px / N.length; m.y += n.py / N.length; m.z += n.pz / N.length; }
+  const d = N.map((n) => Math.hypot(n.px - m.x, n.py - m.y, (n.pz - m.z) * dim)).sort((a, b) => a - b);
+  const far = Math.max(40, d[Math.floor((d.length - 1) * (dimTo ? 0.95 : 1))]);   // 3D: 동떨어진 몇 개가 전체를 작게 만들지 않게 95% 지점에 맞춘다. 2D: 가장 먼 묶음까지 다 보이게 한다
+  const s = Math.min(W, H) / 2 / (far * 1.3);   // 가까운 구슬은 원근으로 더 커지므로 여유를 둔다
+  mid = { x: mid.x + (m.x - mid.x) * ease, y: mid.y + (m.y - mid.y) * ease, z: mid.z + (m.z - mid.z) * ease }; scale += (s - scale) * ease;
+}
+function fit() { fitScale(); draw(); }
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  if (!N.length) return;
+  const focus = selected >= 0 ? selected : hover;
+  const nearRef = new Set(focus >= 0 ? refAdj[focus] : []), nearSim = new Set(focus >= 0 ? simAdj[focus].filter((e) => e[1] <= 3).map((e) => e[0]) : []);
+  const quiet = focus >= 0 || focusLab || query;
+  for (const n of N.concat(ghosts)) {   // 떠다니는 만큼 옮긴 자리에서 투영한다
+    const f = 7 * dim, p = { px: n.px + Math.sin(T * n.w + n.ph[0]) * f, py: n.py + Math.sin(T * n.w * 0.9 + n.ph[1]) * f, pz: n.pz + Math.sin(T * n.w * 1.1 + n.ph[2]) * f };
+    Object.assign(n, project(p));
+    if (n.dying != null) { n.g = n.gs = Math.max(0, 1 - (T - n.dying) / 0.9); continue; }   // 사라지는 중: 1→0
+    const k = Math.min(1, Math.max(0, (T - n.born) / 1.1)); n.g = k;   // 자란 정도 0→1
+    n.gs = k >= 1 ? 1 : Math.max(0, 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2));   // 살짝 넘쳤다 가라앉는 보글 효과
+  }
+  // 1) 뭉친 자리의 옅은 색 안개
+  const cen = centroids(), spread = {}, dist = {}, tone = {};
+  for (const n of N) { const c = cen[n.lab]; (dist[n.lab] || (dist[n.lab] = [])).push(Math.hypot(n.px - c.x, n.py - c.y, n.pz - c.z)); tone[n.lab] = n.rgb; }
+  for (const l in dist) { dist[l].sort((a, b) => a - b); spread[l] = dist[l][Math.floor(dist[l].length * 0.8)]; }
+  for (const l in cen) { const c = cen[l]; Object.assign(c, project({ px: c.x, py: c.y, pz: c.z })); }
+  for (const l of Object.keys(cen).filter((x) => cen[x].k >= 4)) {
+    const c = cen[l], on = !focusLab || l === focusLab || l.split(" › ")[0] === focusLab, r = (spread[l] * 1.25 + 30) * scale * c.F, g = ctx.createRadialGradient(c.X, c.Y, 0, c.X, c.Y, r);
+    g.addColorStop(0, `rgba(${tone[l]}, ${on ? 0.10 : 0.02})`); g.addColorStop(1, `rgba(${tone[l]}, 0)`);
+    ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.X, c.Y, r, 0, 6.283); ctx.fill();
+  }
+  // 2) 선: 가는 선(비슷한 문서)은 촘촘하게, 참조는 조금 굵게. 선 색은 출발하는 구슬의 색.
+  const depth = (a, b) => Math.min(1, Math.max(0.3, (a.F + b.F) / 2 - 0.2));
+  const line = (a, b, w, alpha) => { ctx.strokeStyle = `rgba(${a.rgb}, ${alpha * Math.min(a.g, b.g)})`; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.X, a.Y); ctx.lineTo(b.X, b.Y); ctx.stroke(); };
+  ctx.globalAlpha = 1;
+  if (simK > 0 || !quiet) for (const [a, b, r] of thin) {
+    if (simK === 0 && r > 2) continue;
+    const off = !matches(N[a]) || !matches(N[b]); line(N[a], N[b], 0.55, (off ? 0.03 : quiet ? 0.06 : 0.26) * depth(N[a], N[b]));
+  }
+  DATA.ref.forEach(([a, b], k) => {
+    const on = a === focus || b === focus, off = !matches(N[a]) || !matches(N[b]);
+    line(N[a], N[b], on ? 1.8 : 1.1, off ? 0.05 : on ? 0.95 : (focus >= 0 ? 0.12 : 0.6) * depth(N[a], N[b]));
+    if (off || (focus >= 0 && !on)) return;
+    const [ph, sp] = flow[k], u = (T * sp + ph) % 1, x = N[a].X + (N[b].X - N[a].X) * u, y = N[a].Y + (N[b].Y - N[a].Y) * u;   // 참조 선을 따라 흐르는 빛점
+    ctx.fillStyle = `rgba(${N[a].rgb}, ${Math.sin(u * Math.PI) * 0.9 * Math.min(N[a].g, N[b].g)})`; ctx.beginPath(); ctx.arc(x, y, 1.9 * Math.min(1.3, (N[a].F + N[b].F) / 2), 0, 6.283); ctx.fill();
+  });
+  for (const [a, b] of ghostEdges) line(a, b, 1.1, 0.6 * depth(a, b));   // 사라지는 구슬에 이어진 선
+  if (focus >= 0) {
+    ctx.setLineDash([3, 4]);
+    for (const b of nearSim) { if (!nearRef.has(b)) line(N[focus], N[b], 1, 0.7); }
+    ctx.setLineDash([]);
+  }
+  // 3) 구슬: 먼 것부터. 위 왼쪽에서 빛을 받은 것처럼 칠한다.
+  const all = N.concat(ghosts);   // 사라지는 구슬도 같이 그린다 (번호가 N 밖이라 선택·강조에는 걸리지 않는다)
+  all.map((n, i) => i).sort((a, b) => all[a].Z - all[b].Z).forEach((i) => {
+    const n = all[i], near = i === focus || nearRef.has(i) || nearSim.has(i), lit = matches(n) && (focus < 0 || near);
+    const r = n.size * Math.min(1.1, Math.max(0.7, scale)) * n.F * n.gs; n.R = r;
+    ctx.globalAlpha = (lit ? Math.min(1, Math.max(0.45, n.F - 0.12)) : 0.1) * Math.min(1, n.g * 2);
+    if (n.g <= 0) return;
+    if (n.ses) {   // 세션은 속 빈 고리: 기록(구슬)과 한눈에 갈린다
+      ctx.fillStyle = css.space; ctx.beginPath(); ctx.arc(n.X, n.Y, r, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = n.mid; ctx.lineWidth = Math.max(1.2, r * 0.28); ctx.stroke();
+      if (i === selected || (i === focus && selected < 0)) { ctx.globalAlpha = 0.9; ctx.strokeStyle = n.lo; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(n.X, n.Y, r + 5 + Math.sin(T * 3) * 1.2, 0, 6.283); ctx.stroke(); }
+      return;
+    }
+    const flat = dim < 0.5;   // 2D: 빛받는 구가 아니라 납작한 원
+    if (r < 2.6 || flat) ctx.fillStyle = n.mid;
+    else { const g = ctx.createRadialGradient(n.X - r * 0.35, n.Y - r * 0.38, r * 0.1, n.X, n.Y, r); g.addColorStop(0, n.hi); g.addColorStop(0.55, n.mid); g.addColorStop(1, n.lo); ctx.fillStyle = g; }
+    ctx.beginPath(); ctx.arc(n.X, n.Y, r, 0, 6.283); ctx.fill();
+    if (flat && r >= 2.6) { ctx.strokeStyle = n.lo; ctx.lineWidth = 0.8; ctx.stroke(); }
+    if (i === selected || (i === focus && selected < 0)) { ctx.globalAlpha = 0.9; ctx.strokeStyle = n.lo; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(n.X, n.Y, r + 5 + Math.sin(T * 3) * 1.2, 0, 6.283); ctx.stroke(); }
+  });
+  ctx.globalAlpha = 1;
+}
+// 늘 조금씩 움직인다. 가리키거나 고르면 도는 것만 멈추고, 떠다님과 빛점은 계속된다. 탭이 가려지면 쉰다.
+const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let raf = 0, busy = false;
+function run() {
+  cancelAnimationFrame(raf);
+  if (still) { while (alpha > 0.03) tick(); fit(); return; }   // 움직임을 줄인 설정에서는 정지 화면 한 장
+  let last = 0;
+  const step = (now) => {
+    const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
+    if (!document.hidden) {
+      T += dt;
+      stepMorph();
+      if (ghosts.length && T - ghosts[0].dying > 0.9) { ghosts = []; ghostEdges = []; }
+      if (alpha > 0.03) { tick(); tick(); }
+      if (!moved) fitScale(0.1);   // 직접 확대하기 전까지는 늘 화면에 맞춘다 (창 크기가 바뀌거나 배치가 풀려도)
+      if (dimTo && !busy && hover < 0 && selected < 0) rotY += dt * 0.05;   // 한 바퀴에 2분쯤
+      draw();
+    }
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+function reheat(a) { alpha = Math.max(alpha, a); if (still) run(); }
+
+// ---- 가리킨 구슬의 정보: 지도 위가 아니라 지도 아래 한 줄에 적는다 ----
+function showTip(i) {
+  $("status").innerHTML = i >= 0
+    ? `<b>${esc(N[i].t)}</b>${N[i].ses ? "<span>세션</span>" : ""}<span>${esc(N[i].lab)}${N[i].cg ? " (추정)" : ""}</span><span class="num">${esc(N[i].d)}</span><span class="num">참조 ${N[i].deg}</span>`
+    : majorsByCount.slice(0, 6).map((m) => `<span><i style="background:${famOf(m)[0]}"></i>${esc(m)}</span>`).join("");
+}
+
+// ---- 왼쪽: 범위와 분류 ----
+const row = (key, name, count) => `<li><button type="button" data-lab="${esc(key)}" aria-pressed="${focusLab === key}"><span class="name">${esc(name)}</span><span class="n">${count}</span></button></li>`;
+function renderSide() {
+  $("root").textContent = DATA.root;
+  const majors = {};
+  labs.forEach((l) => { const [major, minor] = l.split(" › "); (majors[major] || (majors[major] = [])).push([l, minor, labCounts[l]]); });
+  const total = (rows) => rows.reduce((s, r) => s + r[2], 0);
+  const grouped = Object.keys(majors).filter((m) => majors[m].some((r) => r[1])).sort((a, b) => total(majors[b]) - total(majors[a]));
+  const loose = Object.keys(majors).filter((m) => !grouped.includes(m));
+  if (!openMajors) openMajors = new Set(grouped.slice(0, 1));   // 처음에는 가장 큰 대분류만 펴 둔다
+  const block = (key, name, count, rows) => `<li><details data-major="${esc(key)}"${openMajors.has(key) ? " open" : ""}><summary>${key !== "*" ? `<span class="dot" style="background:${famOf(key)[0]}"></span>` : ""}<span class="name">${esc(name)}</span><span class="n">${count}</span></summary><ul>${rows}</ul></details></li>`;
+  $("tree").innerHTML = grouped.map((m) => block(m, m, total(majors[m]), (majors[m].length > 1 ? row(m, "전체", total(majors[m])) : "") + majors[m].map((r) => row(r[0], r[1] || m, r[2])).join(""))).join("")
+    + (loose.length ? (grouped.length ? block("*", "그 밖", loose.reduce((s, m) => s + total(majors[m]), 0), loose.map((m) => row(majors[m][0][0], m, majors[m][0][2])).join("")) : loose.map((m) => row(majors[m][0][0], m, majors[m][0][2])).join("")) : "");   // 묶음이 하나도 없으면 "그 밖" 상자 없이 그대로 늘어놓는다
+}
+
+// ---- 오른쪽: 지나온 문서와 읽는 칸 ----
+const item = (i, meta, bar) => `<li><button type="button" data-i="${i}"><span class="wrap"><span class="name">${esc(N[i].t)}${N[i].ses ? '<span class="tag">세션</span>' : ""}</span>${bar != null ? `<span class="bar" style="width:${Math.max(4, Math.round(bar * 100))}%"></span>` : ""}</span><span class="meta">${esc(meta)}</span></button></li>`;
+function loadDoc(n) {   // 본문은 보기 서버가 md를 HTML로 바꿔 내려준다. 스냅샷에서는 앞부분만 있다.
+  if (!live) return;
+  fetch("doc?path=" + encodeURIComponent(n.p), { cache: "no-store" }).then((r) => (r.ok ? r.text() : Promise.reject(r.status))).then((html) => {
+    if (selected >= 0 && N[selected].p === n.p) { $("doc").innerHTML = html; $("docnote").hidden = true; }
+  }).catch(() => { if (selected >= 0 && N[selected].p === n.p) $("docnote").textContent = "본문을 불러오지 못했습니다. 위는 앞부분만 보인 것입니다. 보기 서버가 켜져 있는지 확인하세요."; });
+}
+function renderRead() {
+  $("trail").innerHTML = trail.length
+    ? trail.map((i, k) => `${k ? '<span class="sep"></span>' : ""}<button type="button" data-i="${i}" aria-current="${i === selected}" title="${esc(N[i].t)}">${esc(N[i].t)}</button>`).join("")
+    : "";
+  const b = $("body");
+  if (selected >= 0) {
+    const n = N[selected], ref = refAdj[selected], sim = simAdj[selected].filter((e) => !ref.includes(e[0])).sort((x, y) => x[1] - y[1]).slice(0, 5);
+    b.innerHTML = `<section><h2>${esc(n.t)}</h2>
+        <div class="pills">${n.ses ? '<span class="pill">세션</span>' : ""}${n.ses && n.lab === "세션" ? "" : `<span class="pill">${esc(n.lab)}${n.cg ? " (추정)" : ""}</span>`}${n.sub ? `<span class="pill">${esc(n.sub)}</span>` : ""}<span class="pill num">${esc(n.d)} 수정</span></div>
+        <div class="pathrow"><p class="path" id="path">${esc(n.p)}</p><button type="button" class="btn" id="copy">경로 복사</button></div></section>
+      <section><h3>본문</h3><div class="doc" id="doc"><p>${esc(n.x)}${n.x.length >= 220 ? "…" : ""}</p></div><p class="note" id="docnote">${live ? "본문을 불러오는 중입니다." : "스냅샷에는 앞부분만 들어 있습니다. 전체 본문은 보기 서버(server.py serve)에서 보입니다."}</p></section>
+      <section><h3>본문에 경로가 적힌 참조<span>${ref.length}</span></h3>${ref.length ? `<ul class="rows">${ref.map((i) => item(i, N[i].d)).join("")}</ul>` : `<p class="empty">이 문서와 서로 경로를 적어 둔 문서가 없습니다.</p>`}</section>
+      <section><h3>내용이 비슷한 문서<span>${sim.length}</span></h3>${sim.length ? `<ul class="rows">${sim.map((e) => item(e[0], N[e[0]].d)).join("")}</ul>` : `<p class="empty">비슷한 문서를 찾지 못했습니다.</p>`}</section>`;
+    b.scrollTop = 0; loadDoc(n);
+  } else if (query || focusLab) {
+    const hits = N.map((n, i) => i).filter((i) => matches(N[i])).sort((x, y) => N[y].d.localeCompare(N[x].d));
+    b.innerHTML = `<section><h3>${query ? `"${esc(query)}"에 맞는 문서` : esc(focusLab)}<span>${hits.length}</span></h3>${hits.length ? `<ul class="rows">${hits.slice(0, 40).map((i) => item(i, N[i].d)).join("")}</ul>${hits.length > 40 ? `<p class="empty">최근에 고친 40개만 보여 줍니다. 전체 ${hits.length}개.</p>` : ""}` : `<p class="empty">맞는 문서가 없습니다. 여기서는 제목, 경로, 본문 앞부분만 찾습니다. 본문 전체는 work-memory의 search로 찾으세요.</p>`}</section>`;
+  } else {
+    const top = hubs.slice(0, 5), recent = N.map((n, i) => i).sort((x, y) => N[y].d.localeCompare(N[x].d)).slice(0, 6);
+    b.innerHTML = `<section><h3>가장 많이 참조된 기록<span>참조 수</span></h3>${top.length ? `<ul class="rows">${top.map((i) => item(i, String(N[i].deg), N[i].deg / N[top[0]].deg)).join("")}</ul>` : `<p class="empty">아직 서로 참조하는 문서가 없습니다. 기록 본문에 다른 기록의 경로를 적으면 선이 생깁니다.</p>`}</section>
+      <section><h3>최근에 고친 문서<span>수정일</span></h3><ul class="rows">${recent.map((i) => item(i, N[i].d)).join("")}</ul></section>`;
+  }
+}
+function select(i) {
+  selected = i; hover = -1; showTip(-1);
+  if (i >= 0) trail = trail.filter((x) => x !== i).concat(i).slice(-6);
+  renderRead(); draw();
+}
+function follow(href) {   // 본문 안의 링크: 다른 기록이면 그 구슬로 가고, 웹 주소면 새 탭으로 연다
+  if (/^https?:\/\//.test(href)) { window.open(href, "_blank", "noopener"); return; }
+  let rel = href.split("#")[0]; try { rel = decodeURIComponent(rel); } catch (e) { /* 그대로 쓴다 */ }
+  if (!rel.endsWith(".md")) return;
+  const here = N[selected].p.split("/").slice(0, -1), parts = here.slice();
+  for (const seg of rel.split("/")) { if (seg === "..") parts.pop(); else if (seg !== "." && seg) parts.push(seg); }
+  const tail = rel.replace(/^(\.\.?\/)+/, "");
+  const i = N.findIndex((n) => n.p === parts.join("/")); const j = i >= 0 ? i : N.findIndex((n) => n.p.endsWith("/" + tail));
+  if (j >= 0) select(j);
+}
+
+// ---- 조작 ----
+$("tree").addEventListener("toggle", (e) => { const d = e.target; if (d.dataset && d.dataset.major) (d.open ? openMajors.add(d.dataset.major) : openMajors.delete(d.dataset.major)); }, true);
+$("tree").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-lab]"); if (!b) return;
+  focusLab = focusLab === b.dataset.lab ? "" : b.dataset.lab; selected = -1; document.body.classList.remove("nav"); renderSide(); renderRead(); draw();
+});
+document.querySelector(".read").addEventListener("click", (e) => {
+  const a = e.target.closest(".doc a"); if (a) { e.preventDefault(); follow(a.getAttribute("href") || ""); return; }
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.i) select(Number(b.dataset.i));
+  else if (b.id === "copy") {
+    const done = () => { b.textContent = "복사됨"; setTimeout(() => { b.textContent = "경로 복사"; }, 1400); }, pick = () => { getSelection().selectAllChildren($("path")); b.textContent = "선택됨"; };
+    navigator.clipboard ? navigator.clipboard.writeText(DATA.root + "/" + $("path").textContent).then(done, pick) : pick();
+  }
+});
+$("proj").addEventListener("change", (e) => { proj = e.target.value; try { localStorage.setItem("wm.proj", proj); } catch (err) { /* 못 써도 동작한다 */ } reload(1, false, true); });
+$("ses").addEventListener("change", (e) => { showSes = e.target.checked; reload(0.05, true); moved = true; });   // 확대·축소는 그대로 둔다 (구슬 수가 바뀌어도 화면이 따라 움직이지 않게). "전체 보기"나 프로젝트 변경 때 다시 맞춘다.
+$("q").addEventListener("input", (e) => { query = e.target.value.trim().toLowerCase(); selected = -1; renderRead(); draw(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); $("q").focus(); }
+  if (e.key === "Escape") { if (document.body.classList.contains("nav")) document.body.classList.remove("nav"); else if (selected >= 0) select(-1); }
+});
+const pick = (key, apply) => document.querySelectorAll(`.seg button[data-${key}]`).forEach((b, _, all) => b.addEventListener("click", () => { apply(Number(b.dataset[key])); all.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); draw(); }));
+pick("sim", (v) => { simK = v; });
+// 2D: 평면에서 배치를 처음부터 다시 계산한다(깊이를 눌러 편 것이 아니라 평면 배치). 같은 입력이면 같은 결과라 오가도 흔들리지 않는다.
+// 결과 자리를 먼저 구해 두고(tx,ty,tz), 구슬이 그 자리로 미끄러져 가게 한다.
+const GAP2D = 1.9, GROUP2D = [1.5, 2.4];   // GAP2D: 구슬 사이 간격(화면에서 구슬 지름이 크기의 1.1배까지 커지므로 1.1을 넘어야 떨어져 보인다). GROUP2D: 소분류끼리, 큰 묶음끼리 벌리는 배율
+function spreadGroups(key, k, about) {   // 같은 묶음의 구슬은 모양을 지킨 채 묶음 중심만 기준점에서 k배 멀리 옮긴다
+  const c = centroidsBy(key), o = about ? centroidsBy(about) : null, all = centroidsBy(() => 0)[0];
+  for (const n of N) { const g = c[key(n)], r = o ? o[about(n)] : all; n.px += (g.x - r.x) * (k - 1); n.py += (g.y - r.y) * (k - 1); }
+}
+function separate(iters) {   // 평면에서는 구슬이 서로 겹치지 않게 밀어 낸다 (구슬 반지름은 크기에 비례). 칸으로 나눠 가까운 것끼리만 견주므로 빠르다. 겹침이 없어지면 true.
+  const R = N.map((n) => n.size * GAP2D), cell = 2 * Math.max(1, ...R);   // 클수록 구슬 사이가 벌어진다
+  for (let it = 0; it < iters; it++) {
+    const grid = new Map(), at = (x, y) => Math.floor(x / cell) * 65536 + Math.floor(y / cell);
+    N.forEach((n, i) => { const k = at(n.px, n.py); (grid.get(k) || grid.set(k, []).get(k)).push(i); });
+    let moved = false;
+    for (let i = 0; i < N.length; i++) {
+      const a = N[i], gx = Math.floor(a.px / cell), gy = Math.floor(a.py / cell);
+      for (let x = gx - 1; x <= gx + 1; x++) for (let y = gy - 1; y <= gy + 1; y++) {
+        const list = grid.get(x * 65536 + y); if (!list) continue;
+        for (const j of list) {
+          if (j <= i) continue;
+          const b = N[j], dx = b.px - a.px, dy = b.py - a.py, min = R[i] + R[j], d2 = dx * dx + dy * dy;
+          if (d2 >= min * min) continue;
+          const d = Math.sqrt(d2) || 0.01, push = (min - d) / 2 / d, ux = d2 ? dx : 1, uy = d2 ? dy : 0;
+          a.px -= ux * push; a.py -= uy * push; b.px += ux * push; b.py += uy * push; moved = true;
+        }
+      }
+    }
+    if (!moved) return true;
+  }
+  return false;
+}
+// 2D는 3D에서 보던 모습을 그대로 평면에 내린 것이다: 지금 보이는 위치(x, y)를 두고 깊이만 없앤 뒤, 그룹 사이를 벌리고 겹침을 푼다.
+function plan2D(spread) {   // 목표 자리(tx…)만 구하고 구슬은 그리로 미끄러져 간다
+  const keep = N.map((n) => [n.px, n.py]);
+  if (spread) { spreadGroups((n) => n.lab, GROUP2D[0], (n) => n.c[0]); spreadGroups((n) => n.c[0], GROUP2D[1]); }
+  separate(200);
+  N.forEach((n, i) => { n.tx = n.px; n.ty = n.py; n.tz = 0; [n.px, n.py] = keep[i]; });
+  startMorph();
+}
+function relayout2D(spread) {   // 2D에서 문서 구성이 바뀌면(프로젝트 변경, 세션 토글, 자동 갱신) 겹침을 다시 푼다
+  if (dimTo) return;
+  plan2D(spread); alpha = 0.02;
+  if (still) { stepMorph(true); fit(); }
+}
+function bakeView() {   // 지금 보이는 각도를 구슬 자리에 굽고 카메라를 정면으로 돌린다. 그림은 그대로이고 회전만 없어진다.
+  const cy = Math.cos(rotY), sy = Math.sin(rotY), cx = Math.cos(rotX), sx = Math.sin(rotX);
+  for (const n of FULL.nodes) {
+    if (n.z0 == null) continue;
+    const f = 7 * dim, dx = Math.sin(T * n.w + n.ph[0]) * f, dy = Math.sin(T * n.w * 0.9 + n.ph[1]) * f, dz = Math.sin(T * n.w * 1.1 + n.ph[2]) * f;   // 떠다니는 만큼도 같이 굽는다
+    const px = n.px + dx - mid.x, py = n.py + dy - mid.y, pz = n.pz + dz - mid.z, x1 = px * cy + pz * sy, z1 = -px * sy + pz * cy;
+    n.px = mid.x + x1 - dx; n.py = mid.y + py * cx - z1 * sx - dy; n.pz = mid.z + py * sx + z1 * cx - dz; n.vx = n.vy = n.vz = 0;
+  }
+  rotY = rotX = 0;
+}
+// 구슬 이동과 2D↔3D 원근 전환은 같은 시간 곡선(천천히 시작해 빨라졌다 천천히 끝)으로 같이 움직인다. 카메라는 돌지 않는다.
+const MORPH_SEC = 1.0, ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+let morphT0 = 0, dimT0 = null, dimFrom = 1;
+function startMorph() {   // 목표 자리(tx…)를 받은 구슬을 지금 자리에서 출발시키고, 원근 전환도 같은 순간에 시작한다
+  for (const n of N) if (n.tx != null) { n.sx = n.px; n.sy = n.py; n.sz = n.pz; }
+  morphT0 = T; dimFrom = dim; dimT0 = dim !== dimTo ? T : null;
+}
+function stepMorph(snap) {   // snap이면 바로 도착
+  const e = ease(Math.min(1, (T - morphT0) / MORPH_SEC));
+  for (const n of N) {
+    if (n.tx == null) continue;
+    if (snap || e >= 1) { n.px = n.tx; n.py = n.ty; n.pz = n.tz; n.tx = null; } else { n.px = n.sx + (n.tx - n.sx) * e; n.py = n.sy + (n.ty - n.sy) * e; n.pz = n.sz + (n.tz - n.sz) * e; }
+  }
+  if (dimT0 != null) { const d = snap ? 1 : Math.min(1, (T - dimT0) / MORPH_SEC); dim = dimFrom + (dimTo - dimFrom) * ease(d); if (d >= 1) dimT0 = null; }
+}
+pick("dim", (v) => {   // 2D로 갈 때 3D 자리를 적어 두고, 돌아오면 그대로 되돌린다
+  if (v === dimTo) return;
+  stepMorph(true);   // 가던 중이면 먼저 도착시킨다
+  dimTo = v; panX = panY = 0; moved = false;   // 2D↔3D는 크기 기준이 달라 다시 맞춘다
+  if (!v) {
+    bakeView();
+    FULL.nodes.forEach((n) => { if (n.z0 != null) n.s3 = [n.px, n.py, n.pz]; });
+    plan2D(true);
+  } else {
+    N.forEach((n) => { n.tx = n.s3 ? n.s3[0] : n.px; n.ty = n.s3 ? n.s3[1] : n.py; n.tz = n.s3 ? n.s3[2] : n.z0; n.s3 = null; });
+    startMorph();
+  }
+  alpha = 0.02;
+  if (still) { dim = v; stepMorph(true); fit(); }
+});
+// 지도와 본문 사이의 줄을 끌어 본문 폭을 정한다 (더블클릭: 처음 폭). 폭은 기억한다.
+const work = document.querySelector(".work"), splitter = $("split");
+const setRead = (w, save) => { const max = Math.max(300, work.clientWidth - 360); w = Math.round(Math.min(max, Math.max(300, w))); work.style.setProperty("--read", w + "px"); splitter.setAttribute("aria-valuenow", String(w)); if (save) try { localStorage.setItem("wm.read", String(w)); } catch (e) { /* 못 써도 동작한다 */ } };
+try { const w = Number(localStorage.getItem("wm.read")); if (w) setRead(w); } catch (e) { /* 기본 폭 */ }
+splitter.addEventListener("pointerdown", (e) => { splitter.setPointerCapture(e.pointerId); splitter.classList.add("drag"); });
+splitter.addEventListener("pointermove", (e) => { if (splitter.classList.contains("drag")) setRead(work.getBoundingClientRect().right - e.clientX - splitter.offsetWidth / 2, true); });
+splitter.addEventListener("pointerup", () => splitter.classList.remove("drag")); splitter.addEventListener("pointercancel", () => splitter.classList.remove("drag"));
+splitter.addEventListener("dblclick", () => { work.style.removeProperty("--read"); try { localStorage.removeItem("wm.read"); } catch (e) { /* 무시 */ } });
+splitter.addEventListener("keydown", (e) => { const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key]; if (d) { e.preventDefault(); setRead($("read").getBoundingClientRect().width + d, true); } });
+$("navopen").onclick = () => document.body.classList.add("nav");
+$("navclose").onclick = () => document.body.classList.remove("nav");
+const zoomBy = (f) => { moved = true; scale = Math.min(6, Math.max(0.12, scale * f)); draw(); };
+$("zin").onclick = () => zoomBy(1.3); $("zout").onclick = () => zoomBy(1 / 1.3); $("fit").onclick = () => { moved = false; panX = panY = 0; fit(); };
+cv.addEventListener("wheel", (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1); }, { passive: false });
+function hit(e) {   // 화면에서 가장 가까운 구슬. 겹치면 앞에 있는 것을 고른다.
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let best = -1, bz = -1e9;
+  N.forEach((n, i) => { const d = Math.hypot(n.X - x, n.Y - y); if (d < (n.R || 2) + 7 && n.Z > bz) { bz = n.Z; best = i; } });
+  return best;
+}
+let down = null;
+cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); down = { x: e.clientX, y: e.clientY, ry: rotY, rx: rotX, ox: panX, oy: panY, i: hit(e), moved: false }; down.node = down.i >= 0 ? N[down.i] : null; busy = true; cv.classList.add("drag"); });
+cv.addEventListener("pointermove", (e) => {
+  if (!down) { const h = hit(e); if (h !== hover) { hover = h; cv.style.cursor = h >= 0 ? "pointer" : ""; showTip(h); draw(); } return; }
+  const dx = e.clientX - down.x, dy = e.clientY - down.y; if (Math.abs(dx) + Math.abs(dy) > 4) down.moved = true;
+  if (!dimTo) { panX = down.ox + dx; panY = down.oy + dy; } else { rotY = down.ry + dx * 0.006; rotX = Math.max(-1.3, Math.min(1.3, down.rx - dy * 0.006)); }
+  draw();
+});
+const up = () => { if (down && !down.moved) select(down.i); down = null; busy = false; cv.classList.remove("drag"); };
+cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", () => { down = null; busy = false; cv.classList.remove("drag"); });
+cv.addEventListener("pointerleave", () => { if (!down) { hover = -1; showTip(-1); draw(); } });
+cv.tabIndex = 0;   // 키보드: 지도에 초점을 두고 화살표로 돌린다
+cv.addEventListener("keydown", (e) => { const k = { ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key]; if (!k) return; e.preventDefault(); if (!dimTo) { panX -= k[0] * 300; panY += k[1] * 300; } else { rotY += k[0]; rotX = Math.max(-1.3, Math.min(1.3, rotX + k[1])); } draw(); });
+new ResizeObserver(resize).observe(cv);
+
+// ---- 시작과 자동 갱신: 3초마다 바뀐 게 있는지만 묻고, 바뀌었으면 데이터를 다시 받는다 ----
+async function refresh() {
+  if (document.hidden) return;
+  try {
+    const ver = await (await fetch("version", { cache: "no-store" })).text();
+    if (ver === FULL.ver) return;
+    const data = await (await fetch("data.json", { cache: "no-store" })).json();
+    const old = {}, paths = N.map((n) => n.p), keep = selected >= 0 ? paths[selected] : "", walked = trail.map((i) => paths[i]);
+    FULL.nodes.forEach((n) => { if (n.px != null) old[n.p] = [n.px, n.py, n.pz]; });
+    accept(data); init(view(), old, new Set(paths));
+    const at = (p) => N.findIndex((n) => n.p === p);
+    trail = walked.map(at).filter((i) => i >= 0); hover = -1;
+    const now = keep ? at(keep) : -1, changed = now !== selected || now < 0;
+    selected = now;
+    if (focusLab && !labCounts[focusLab] && !majorsByCount.includes(focusLab)) focusLab = "";
+    renderSide(); showTip(-1);
+    if (changed) renderRead(); else loadDoc(N[selected]);   // 읽고 있던 문서는 자리를 지키고 본문만 새로 받는다
+    if (dimTo) reheat(0.35); else relayout2D();
+  } catch (e) { /* 서버가 잠깐 안 받는 동안은 지금 화면을 그대로 둔다 */ }
+}
+async function boot() {
+  readTheme();
+  try {
+    accept(live ? await (await fetch("data.json", { cache: "no-store" })).json() : DATA);
+  } catch (e) {
+    $("body").innerHTML = `<section><p class="empty">그래프 데이터를 받지 못했습니다. 보기 서버(server.py serve)가 켜져 있는지 확인하세요.</p></section>`;
+    return;
+  }
+  init(view(), {}, new Set()); renderSide(); renderRead(); showTip(-1);
+  for (let i = 0; i < 260; i++) tick();   // 첫 화면이 이미 풀린 배치로 보이게 미리 돌린다
+  resize(); fit(); run();
+  document.fonts && document.fonts.ready.then(() => { readTheme(); draw(); });
+  if (live) { setInterval(refresh, 3000); document.addEventListener("visibilitychange", refresh); }
+}
+boot();
+</script>
+</body>
+</html>
