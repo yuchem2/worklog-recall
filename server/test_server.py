@@ -54,6 +54,12 @@ if has_model:                                                     # 단어가 �
     assert len(embedded) == 1 and "강아지" in embedded[0], embedded   # 바뀐 조각만 임베딩한다
     fresh.unlink()
 
+    import resource                                               # 긴 조각을 많이 임베딩해도 메모리가 몇 GB로 커지지 않는다 (맥은 바이트, 리눅스는 KB)
+
+    s._embed([f"{i} " + "배송비 정산 쿼리를 고쳤다 " * 33 for i in range(64)], "passage")
+    peak_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024**2 if sys.platform == "darwin" else 1024)
+    assert peak_mb < 900, f"최대 메모리 {peak_mb:.0f}MB"
+
     os.environ["HOME"] = tmp                                      # 훅: 본문을 넣고, 같은 세션에서 같은 문서를 다시 넣지 않는다
     ask = {"prompt": "배송비 정산 쿼리를 수정한 기록", "session_id": "../../t1", "cwd": "/a/demo"}
     out = s.recall(ask)

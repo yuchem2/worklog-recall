@@ -138,7 +138,8 @@ def _embed(texts: list[str], kind: str):
             sources=ModelSource(hf="Xenova/multilingual-e5-small"), dim=384, model_file="onnx/model_quantized.onnx",
         )
         _model = TextEmbedding(name, specific_model_path=str(MODEL_DIR))
-    v = np.array(list(_model.embed([f"{kind}: {t}" for t in texts])), dtype="float32")
+    # 한 개씩 계산한다: 묶으면 빨라지지 않으면서 계산용 메모리만 몇 GB로 커지고, ONNX가 프로세스가 끝날 때까지 쥐고 있다
+    v = np.array(list(_model.embed([f"{kind}: {t}" for t in texts], batch_size=1)), dtype="float32")
     return v / np.linalg.norm(v, axis=1, keepdims=True)
 
 
